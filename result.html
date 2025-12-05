@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>랜덤 텍스트 추첨기 — 터치 안정화 버전</title>
+<style>
+  body {
+    font-family: "Apple SD Gothic Neo", sans-serif;
+    background: linear-gradient(135deg, #ece9ff, #f7f6ff);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 30px;
+  }
+
+  h2 { font-size: 26px; margin-bottom: 20px; font-weight: 700; color: #4b4b70; }
+
+  .card {
+    background: #ffffff;
+    width: 320px;
+    padding: 20px;
+    border-radius: 18px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .wrapper { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
+
+  input {
+    width: 91%;
+    padding: 12px;
+    border: 1px solid #ddd;
+    border-radius: 12px;
+    font-size: 16px;
+  }
+
+  button {
+    padding: 12px 0;
+    font-size: 16px;
+    font-weight: bold;
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    color: white;
+    -webkit-appearance: none;
+    touch-action: manipulation;
+    position: relative; /* 안전하게 앞쪽에 위치하도록 */
+    z-index: 2;
+  }
+
+  #addBtn { background: linear-gradient(135deg, #6a7bff, #5162ff); }
+  #randomBtn { background: linear-gradient(135deg, #ff6b81, #ff4757); }
+
+  #listContainer { margin-top: 10px; display:flex; flex-direction:column; gap:8px; max-height: 360px; overflow:auto; padding-right:6px; }
+
+  .item {
+    background: #f2f3ff;
+    padding: 10px 14px;
+    border-radius: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 15px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+  }
+
+  .deleteBtn {
+    color: #ff4757;
+    font-weight: bold;
+    cursor: pointer;
+    font-size: 14px;
+    background: transparent;
+    border: none;
+    padding: 6px 8px;
+    border-radius: 8px;
+  }
+
+  .deleteBtn:active { transform: scale(0.98); }
+
+  #resultBox {
+    width: 330px;
+    height: 60px;
+    margin-top: 15px;
+    background: #ffffff;
+    border-radius: 16px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    font-size: 22px;
+    font-weight: bold;
+    color: #333;
+  }
+
+  .pop { transform: scale(1.15); transition: transform 0.15s ease; }
+</style>
+</head>
+<body>
+
+<h2>🎡 랜덤 텍스트 추첨기</h2>
+
+<div class="wrapper">
+
+  <div class="card">
+    <input id="inputBox" type="text" placeholder="텍스트 입력" aria-label="텍스트 입력">
+    <button id="addBtn" type="button">항목 추가</button>
+    <div id="listContainer" role="list"></div>
+  </div>
+
+  <div class="card">
+    <button id="randomBtn" type="button">룰렛 추첨</button>
+  </div>
+
+</div>
+
+<div id="resultBox" aria-live="polite"></div>
+
+<script>
+  const inputBox = document.getElementById('inputBox');
+  const addBtn = document.getElementById('addBtn');
+  const randomBtn = document.getElementById('randomBtn');
+  const listContainer = document.getElementById('listContainer');
+  const resultBox = document.getElementById('resultBox');
+
+  let items = [];
+
+  // load saved
+  window.addEventListener('load', () => {
+    try {
+      const saved = localStorage.getItem('roulette_items');
+      if (saved) {
+        items = JSON.parse(saved);
+        renderList();
+      }
+    } catch(e) { console.warn('localStorage 읽기 실패', e); }
+  });
+
+  function saveItems() {
+    try {
+      localStorage.setItem('roulette_items', JSON.stringify(items));
+    } catch(e) { console.warn('localStorage 쓰기 실패', e); }
+  }
+
+  // 범용 바인더: pointerup 우선, 그다음 touchend, 그리고 click
+  function bindActivate(el, handler) {
+    if (window.PointerEvent) {
+      el.addEventListener('pointerup', (e) => {
+        // only primary button/finger
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        handler(e);
+      });
+    } else if ('ontouchend' in window) {
+      el.addEventListener('touchend', (e) => {
+        // 터치의 경우 기본 스크롤 동작 방지하면 UX 방해, 여기선 방지하지 않음
+        handler(e);
+      }, {passive: true});
+    }
+    el.addEventListener('click', handler);
+  }
+
+  // 추가 버튼
+  bindActivate(addBtn, () => {
+    const text = inputBox.value.trim();
+    if (!text) return;
+    items.push(text);
+    renderList();
+    saveItems();
+    inputBox.value = '';
+  });
+
+  // 이벤트 위임으로 삭제 처리 (동적 요소 안전)
+  listContainer.addEventListener('click', (e) => {
+    const btn = e.target.closest('.deleteBtn');
+    if (!btn) return;
+    const idx = parseInt(btn.dataset.index, 10);
+    if (!Number.isNaN(idx)) {
+      items.splice(idx, 1);
+      renderList();
+      saveItems();
+    }
+  });
+
+  // 룰렛 (빠르게 나오는 설정)
+  bindActivate(randomBtn, () => {
+    if (items.length === 0) {
+      resultBox.textContent = '리스트가 비어 있음!';
+      return;
+    }
+    let index = Math.floor(Math.random() * items.length);
+    let speed = 20;
+    let spin = 0;
+    function roulette() {
+      resultBox.textContent = items[index];
+      index = (index + 1) % items.length;
+      spin++;
+      if (spin < 20) { // 전체 반복 횟수 (작게: 더 빠르게 끝남)
+        speed += 5;
+        setTimeout(roulette, speed);
+      } else {
+        const final = items[(index + items.length - 1) % items.length];
+        resultBox.textContent = final;
+        resultBox.classList.add('pop');
+        setTimeout(() => resultBox.classList.remove('pop'), 180);
+      }
+    }
+    roulette();
+  });
+
+  // 렌더링 함수
+  function renderList() {
+    listContainer.innerHTML = '';
+    items.forEach((item, i) => {
+      const el = document.createElement('div');
+      el.className = 'item';
+      // 삭제 버튼에는 data-index 속성(위임으로 읽음)
+      el.innerHTML = `<span>${escapeHtml(item)}</span>
+                      <button class="deleteBtn" data-index="${i}" aria-label="삭제 ${escapeHtml(item)}">삭제</button>`;
+      listContainer.appendChild(el);
+    });
+  }
+
+  // 간단한 XSS 방지(텍스트 노출)
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+</script>
+</body>
+</html>
