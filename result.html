@@ -97,12 +97,29 @@
   }
 
   .pop { transform: scale(1.15); transition: transform 0.15s ease; }
+  
+  .photo-box {
+  width: 360px;
+  max-width: 90%;
+  margin-bottom: 25px;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 6px 16px rgba(0,0,0,0.15);
+}
+
+.photo-box img {
+  width: 100%;
+  display: block;
+}
 </style>
 </head>
 <body>
 
 <h2>🎡 랜덤 텍스트 추첨기</h2>
-
+<div class="photo-box">
+  <img src="photo.png" alt="추억 사진">
+</div>
+  
 <div class="wrapper">
 
   <div class="card">
@@ -230,3 +247,4 @@
 </script>
 </body>
 </html>
+
